@@ -79,7 +79,7 @@ Builds appear under **TestFlight** in App Store Connect after Apple finishes pro
 
 ## App Store
 
-**Status:** version 1.0 (build 2) was submitted for App Review on 2026-11-25. Release is manual: after approval, press **Release this Version** in App Store Connect.
+**Status:** version 1.0 (build 2) was submitted on 2026-11-25, approved, and released on 2026-12-02 ([App Store](https://apps.apple.com/app/id6839442355)). Release is manual: after approval, run `release` or press **Release this Version** in App Store Connect.
 
 Built into the app:
 - `PrivacyInfo.xcprivacy`: no tracking, no data collected, and the UserDefaults reason (`CA92.1`).
@@ -109,6 +109,7 @@ Commands:
 - `node AppStore/asc.mjs check` reads back what a submission needs. It never prints contact details.
 - `node AppStore/asc.mjs push` uploads the listing, categories, age rating, availability, price, review notes and screenshots, and selects the newest processed build. It is safe to re-run.
 - `node AppStore/asc.mjs submit` sends the version to App Review. Run it deliberately.
+- `node AppStore/asc.mjs release` releases a version that was approved and is waiting for manual release. It goes live on the App Store and can't be undone.
 
 For a new version:
 1. Create the version in App Store Connect, or let an upload create it.

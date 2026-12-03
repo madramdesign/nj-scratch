@@ -6,6 +6,7 @@
  *   node apps/ios/AppStore/asc.mjs push            upload listing, categories, age rating, availability, price,
  *                                                  review details, screenshots, and select the newest valid build
  *   node apps/ios/AppStore/asc.mjs submit          submit the version for App Review (asks nothing; run deliberately)
+ *   node apps/ios/AppStore/asc.mjs release         release an approved version waiting for manual release (goes live)
  *
  * Credentials (never printed): ASC_KEY_ID, ASC_ISSUER_ID and the .p8 key at
  * ASC_KEY_PATH (default ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8).
@@ -331,7 +332,17 @@ async function copyright() {
   await patch('appStoreVersions', version.id, { copyright: meta.copyright });
   console.log(`✓ copyright: ${meta.copyright}`);
 }
-const run = { copyright, status, push, submit, 'age-fields': ageFields, price, check, notes: async () => pushReviewDetails(await lookup()) }[cmd];
+/** Release an approved version that is waiting for a manual release (PENDING_DEVELOPER_RELEASE). */
+async function release() {
+  const { version } = await lookup();
+  const state = version.attributes.appStoreState ?? version.attributes.appVersionState;
+  if (state !== 'PENDING_DEVELOPER_RELEASE') throw new Error(`${version.attributes.versionString} is ${state}, not waiting for release.`);
+  await api('POST', '/v1/appStoreVersionReleaseRequests', {
+    data: { type: 'appStoreVersionReleaseRequests', relationships: { appStoreVersion: rel('appStoreVersions', version.id) } },
+  });
+  console.log(`✓ release requested for ${version.attributes.versionString}`);
+}
+const run = { release, copyright, status, push, submit, 'age-fields': ageFields, price, check, notes: async () => pushReviewDetails(await lookup()) }[cmd];
 if (!run) {
   console.error('usage: asc.mjs status | push | submit');
   process.exit(2);
