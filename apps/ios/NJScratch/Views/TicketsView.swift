@@ -6,7 +6,7 @@ struct MyTicketsView: View {
     @Environment(DataStore.self) private var store
     @State private var period: TicketPeriod = .month
     @State private var editing: TicketEntry?
-    @State private var newEntryGame: Game?
+    @State private var newEntry: NewEntryRequest?
     @State private var pickingGame = false
     @State private var scanning = false
     @State private var showingLimit = false
@@ -83,21 +83,21 @@ struct MyTicketsView: View {
         .sheet(item: $editing) { e in
             NavigationStack { TicketEditor(entry: e, game: store.game(e.gameId)) }
         }
-        .sheet(item: $newEntryGame) { g in
-            NavigationStack { TicketEditor(entry: TicketEditor.newEntry(for: g), game: g, isNew: true) }
+        .sheet(item: $newEntry) { req in
+            NavigationStack { TicketEditor(entry: TicketEditor.newEntry(for: req.game), game: req.game, isNew: true, scannedTexts: req.texts) }
         }
         .sheet(isPresented: $pickingGame) {
             NavigationStack {
                 GamePickerView { g in
                     pickingGame = false
-                    Task { @MainActor in newEntryGame = g }
+                    Task { @MainActor in newEntry = NewEntryRequest(game: g, texts: []) }
                 }
             }
         }
         .fullScreenCover(isPresented: $scanning) {
-            TicketScanView { g in
+            TicketScanView { g, texts in
                 scanning = false
-                Task { @MainActor in newEntryGame = g }
+                Task { @MainActor in newEntry = NewEntryRequest(game: g, texts: texts) }
             }
         }
         .alert("Monthly spending limit", isPresented: $showingLimit) {
@@ -213,6 +213,13 @@ private struct EntryRow: View {
     }
 }
 
+/// A new log entry to open, with any text read from a scanned ticket.
+struct NewEntryRequest: Identifiable {
+    let id = UUID()
+    let game: Game
+    let texts: [String]
+}
+
 /// CSV file for the share sheet.
 struct CSVExport: Transferable {
     let text: String
@@ -278,6 +285,8 @@ struct TicketEditor: View {
     @State var entry: TicketEntry
     let game: Game?
     var isNew = false
+    /// Text read from a scanned ticket, if any: used to suggest the prize.
+    var scannedTexts: [String] = []
     @State private var tiers: [Tier] = []
     @State private var customDollars = ""
     @State private var changingGame = false
@@ -293,6 +302,7 @@ struct TicketEditor: View {
         Array(Set(tiers.filter { $0.kind != "free_ticket" }.map(\.prizeCents))).sorted()
     }
     private var hasFreeTicketTier: Bool { tiers.contains { $0.kind == "free_ticket" } }
+    private var suggestions: PrizeReader.Suggestions { PrizeReader.suggestions(texts: scannedTexts, tiers: tiers) }
 
     var body: some View {
         Form {
@@ -309,6 +319,44 @@ struct TicketEditor: View {
                 }
                 Stepper("Tickets: \(entry.quantity)", value: $entry.quantity, in: 1...100)
                 DatePicker("Date", selection: $entry.date, displayedComponents: [.date])
+            }
+
+            if !scannedTexts.isEmpty, !tiers.isEmpty {
+                Section {
+                    let s = suggestions
+                    if s.cash.isEmpty && !s.freeTicket {
+                        Text("No prize amounts for this game were read from the ticket. Pick it below.").font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        FlowLayout(spacing: 8) {
+                            ForEach(s.cash, id: \.self) { cents in
+                                Button {
+                                    entry.winningsCents = Int(cents)
+                                    entry.freeTickets = 0
+                                    customDollars = ""
+                                } label: {
+                                    ScannedChip(title: Format.money(cents), systemImage: entry.winningsCents == Int(cents) && entry.freeTickets == 0 ? "checkmark.circle.fill" : "text.viewfinder")
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Won \(Format.money(cents)), read from the ticket")
+                            }
+                            if s.freeTicket {
+                                Button {
+                                    entry.winningsCents = 0
+                                    entry.freeTickets = 1
+                                    customDollars = ""
+                                } label: {
+                                    ScannedChip(title: "Free ticket", systemImage: entry.freeTickets == 1 && entry.winningsCents == 0 ? "checkmark.circle.fill" : "ticket")
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                } header: {
+                    Text("Read from your ticket")
+                } footer: {
+                    Text("Amounts on the ticket that are prizes in this game, most often seen first. A ticket shows many amounts, so tap the one you actually won. Only the NJ Lottery’s validation can confirm a win.")
+                }
             }
 
             Section {
@@ -389,6 +437,24 @@ struct TicketEditor: View {
             tiers = []
             tiers = (try? await store.detail(entry.gameId).game?.tiers) ?? []
         }
+    }
+}
+
+/// A chip for an amount read from the ticket: icon and text on one line, sized to its content.
+private struct ScannedChip: View {
+    let title: String
+    let systemImage: String
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: systemImage).imageScale(.small)
+            Text(title)
+        }
+        .font(.subheadline.weight(.semibold))
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Color.accentColor.opacity(0.25), in: Capsule())
     }
 }
 

@@ -17,6 +17,8 @@ It reads the same JSON the website publishes on GitHub Pages (`<site>/api/*.json
 **My Tickets (version 1.1).** A personal log of scratched tickets.
 - **Adding a ticket:** tap **Scan ticket** or **Add**. The scanner uses VisionKit's live camera scanner, reading barcodes and printed text at the same time; where that isn't available, you can pick a photo instead. It matches what it reads (a barcode starting with the game number, a printed "GAME #01972", or the game name) against the active games, and always asks you to confirm the game.
   - NJ doesn't publish its barcode layout, so the match is a ranked guess. You can always pick the game from a list instead.
+- **Prize suggestions after a scan:** after scanning a scratched ticket, the sheet adds a **Read from your ticket** row. It lists the dollar amounts (and "FREE") read from the ticket that are real prizes in that game, most often seen first, so the usual case is one tap.
+  - The app can't know which amount you actually won: game rules vary, and only NJ's validation can confirm a win. So these are suggestions, never filled in automatically.
 - **Recording the prize:** a sheet asks "What did it win?" with buttons for that game's actual prize amounts, taken from the official prize table, plus **No win**, **Free ticket** and **Other amount**.
 - **Totals:** net, spent and won for this month, this year or all time. The summary also shows what those tickets were *expected* to return at the time (est.), an optional monthly spending limit with a gentle reminder, and CSV export.
 - **Privacy:** everything stays on the device (`Application Support/ticket-log.json`, with file protection). Camera images and photos are read on the device and never saved or sent, so App Privacy stays "Data Not Collected".

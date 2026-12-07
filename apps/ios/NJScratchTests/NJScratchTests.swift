@@ -199,3 +199,26 @@ final class TicketLogTests: XCTestCase {
         XCTAssertTrue(TicketLog(file: file).entries.isEmpty)
     }
 }
+
+final class PrizeReaderTests: XCTestCase {
+    func testParsesDollarAmountsIncludingOCRMistakes() {
+        XCTAssertEqual(PrizeReader.amounts(in: "WIN $50 PRIZE $1,000 or $5.00"), [5_000, 100_000, 500])
+        XCTAssertEqual(PrizeReader.amounts(in: "$5O0"), [50_000]) // OCR "O" for zero
+        XCTAssertEqual(PrizeReader.amounts(in: "$500K TOP PRIZE"), [50_000_000])
+        XCTAssertEqual(PrizeReader.amounts(in: "$1 MILLION"), [100_000_000])
+        XCTAssertEqual(PrizeReader.amounts(in: "GAME #01972, 50 cents"), [])
+    }
+
+    func testSuggestsOnlyThisGamesPrizesMostFrequentFirst() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "game-1972", withExtension: "json"))
+        let tiers = try XCTUnwrap(JSONDecoder().decode(GameDetailResponse.self, from: Data(contentsOf: url)).game?.tiers)
+        let texts = ["CASH FEVER", "$10", "PRIZE $50", "$50", "$20", "$7", "TOP PRIZE $500,000", "FREE"]
+        let s = PrizeReader.suggestions(texts: texts, tiers: tiers)
+        XCTAssertEqual(s.cash.first, 5_000)            // $50 seen twice
+        XCTAssertTrue(s.cash.contains(2_000))         // $20
+        XCTAssertTrue(s.cash.contains(50_000_000))    // $500,000
+        XCTAssertFalse(s.cash.contains(700))          // $7 isn't a Cash Fever prize
+        XCTAssertTrue(s.freeTicket)
+        XCTAssertEqual(PrizeReader.suggestions(texts: [], tiers: tiers), PrizeReader.Suggestions())
+    }
+}

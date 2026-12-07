@@ -8,7 +8,8 @@ import VisionKit
 struct TicketScanView: View {
     @Environment(DataStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    let onPick: (Game) -> Void
+    /// The chosen game and the text read from the ticket (used to suggest the prize).
+    let onPick: (Game, [String]) -> Void
 
     @State private var barcodes: [String] = []
     @State private var texts: [String] = []
@@ -58,7 +59,7 @@ struct TicketScanView: View {
                 NavigationStack {
                     GamePickerView { g in
                         picking = false
-                        onPick(g)
+                        onPick(g, texts)
                     }
                 }
             }
@@ -71,7 +72,7 @@ struct TicketScanView: View {
                 ProgressView("Reading photo…")
             } else if let best = candidates.first {
                 Text("Is this the game?").font(.caption).foregroundStyle(.secondary)
-                Button { onPick(best.game) } label: {
+                Button { onPick(best.game, texts) } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(best.game.name).font(.headline)
@@ -86,7 +87,7 @@ struct TicketScanView: View {
                 }
                 .buttonStyle(.plain)
                 ForEach(candidates.dropFirst().prefix(2), id: \.game.gameId) { c in
-                    Button { onPick(c.game) } label: {
+                    Button { onPick(c.game, texts) } label: {
                         Text("\(c.game.name) (\(Format.money(c.game.priceCents)), #\(c.game.gameNumber))").font(.subheadline)
                     }
                 }

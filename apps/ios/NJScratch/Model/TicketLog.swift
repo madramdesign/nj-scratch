@@ -174,3 +174,55 @@ enum TicketMatcher {
         return best.values.sorted { ($0.score, $1.gameId) > ($1.score, $0.gameId) }.prefix(limit).map { $0 }
     }
 }
+
+/// Reads prize amounts printed on a scratched ticket and keeps the ones that are real prizes in that game.
+/// A scratched ticket shows many amounts (every play spot, the prize legend, the top prize), so these are
+/// suggestions for the person to tap, never an automatic "you won" — only NJ's validation can say that.
+enum PrizeReader {
+    struct Suggestions: Equatable {
+        /// Prize amounts in cents, most often seen first.
+        var cash: [Double] = []
+        /// "FREE" was printed and the game has a free-ticket prize.
+        var freeTicket = false
+    }
+
+    /// Dollar amounts in text, in cents: "$50", "$1,000", "$5.00", "$1K", "$1 MILLION". OCR's "O" for zero is tolerated.
+    static func amounts(in text: String) -> [Double] {
+        let upper = text.uppercased()
+        var out: [Double] = []
+        let pattern = #"\$\s?([0-9O][0-9O,]*)(?:\.([0-9O]{2}))?\s?(K|M|MILLION|THOUSAND)?\b"#
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return [] }
+        for m in re.matches(in: upper, range: NSRange(upper.startIndex..., in: upper)) {
+            guard let r = Range(m.range(at: 1), in: upper) else { continue }
+            let whole = upper[r].replacingOccurrences(of: "O", with: "0").replacingOccurrences(of: ",", with: "")
+            guard var dollars = Double(whole) else { continue }
+            if let cr = Range(m.range(at: 2), in: upper), let cents = Double(upper[cr].replacingOccurrences(of: "O", with: "0")) { dollars += cents / 100 }
+            if let sr = Range(m.range(at: 3), in: upper) {
+                switch upper[sr] {
+                case "K", "THOUSAND": dollars *= 1_000
+                default: dollars *= 1_000_000
+                }
+            }
+            out.append((dollars * 100).rounded())
+        }
+        return out
+    }
+
+    static func suggestions(texts: [String], tiers: [Tier]) -> Suggestions {
+        var counts: [Double: Int] = [:]
+        // A tier matches its cash value or its advertised amount (annuity prizes print the headline, e.g. "$1,000,000*").
+        var lookup: [Double: Double] = [:]
+        for t in tiers where t.kind != "free_ticket" {
+            lookup[t.prizeCents] = t.prizeCents
+            for a in amounts(in: t.description) { lookup[a] = t.prizeCents }
+        }
+        for text in texts {
+            for a in amounts(in: text) {
+                if let prize = lookup[a] { counts[prize, default: 0] += 1 }
+            }
+        }
+        let free = tiers.contains { $0.kind == "free_ticket" } && texts.contains { $0.uppercased().contains("FREE") }
+        let cash = counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
+        return Suggestions(cash: cash, freeTicket: free)
+    }
+}
