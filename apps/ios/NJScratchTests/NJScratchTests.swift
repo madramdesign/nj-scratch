@@ -148,3 +148,54 @@ final class NotificationSelectorTests: XCTestCase {
         XCTAssertTrue(NotificationSelector.select(events: events, watched: [], after: 0, includeAnnouncements: false).isEmpty)
     }
 }
+
+final class TicketLogTests: XCTestCase {
+    private func games() throws -> [Game] {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "games", withExtension: "json"))
+        return try JSONDecoder().decode(GamesResponse.self, from: Data(contentsOf: url)).games
+    }
+
+    func testMatchesBarcodePrefixPrintedNumberAndName() throws {
+        let gs = try games()
+        let g = gs[0] // Cash Fever, #01972
+        XCTAssertEqual(TicketMatcher.match(barcodes: ["\(g.gameNumber)0012345067"], texts: [], games: gs).first?.gameId, g.gameId)
+        XCTAssertEqual(TicketMatcher.match(barcodes: [], texts: ["GAME #\(g.gameNumber)", "$10"], games: gs).first?.gameId, g.gameId)
+        let byName = TicketMatcher.match(barcodes: [], texts: [g.name.uppercased()], games: gs)
+        XCTAssertEqual(byName.first?.gameId, g.gameId)
+        XCTAssertEqual(byName.first?.score, 80)
+        // A barcode prefix beats a name seen in the background.
+        let other = gs[1]
+        let mixed = TicketMatcher.match(barcodes: ["\(other.gameNumber)99999"], texts: [g.name], games: gs)
+        XCTAssertEqual(mixed.first?.gameId, other.gameId)
+        XCTAssertTrue(TicketMatcher.match(barcodes: ["12"], texts: ["Lucky"], games: gs).isEmpty)
+    }
+
+    @MainActor func testTotalsTreatFreeTicketsAsThePrice() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("log-\(UUID()).json")
+        let log = TicketLog(file: file)
+        let now = Date()
+        log.save(TicketEntry(date: now, gameId: "1972", gameNumber: "01972", gameName: "Cash Fever", priceCents: 1000, quantity: 2, winningsCents: 2000, freeTickets: 1, evCentsAtPurchase: 739))
+        log.save(TicketEntry(date: now, gameId: "1973", gameNumber: "01973", gameName: "Jersey Dog", priceCents: 500, quantity: 1, winningsCents: 0, freeTickets: 0, evCentsAtPurchase: nil))
+        log.save(TicketEntry(date: Calendar.current.date(byAdding: .year, value: -2, to: now)!, gameId: "1", gameNumber: "00001", gameName: "Old", priceCents: 100, quantity: 1, winningsCents: 0, freeTickets: 0))
+
+        let month = log.summary(.month, now: now)
+        XCTAssertEqual(month.tickets, 3)
+        XCTAssertEqual(month.spentCents, 2500)
+        XCTAssertEqual(month.returnedCents, 3000)
+        XCTAssertEqual(month.netCents, 500)
+        XCTAssertEqual(try XCTUnwrap(month.expectedNetCents), 2 * 739 - 2000, accuracy: 0.001)
+        XCTAssertEqual(log.summary(.all, now: now).entries, 3)
+
+        // Persisted to disk and read back.
+        let reopened = TicketLog(file: file)
+        XCTAssertEqual(reopened.entries.count, 3)
+        XCTAssertEqual(reopened.recentGameIds.first, "1972")
+
+        let csv = log.csv()
+        XCTAssertTrue(csv.hasPrefix("date,game_number,game,price,quantity,spent,cash_won,free_tickets,returned,net,note\n"))
+        XCTAssertTrue(csv.contains(",01972,Cash Fever,10.00,2,20.00,20.00,1,30.00,10.00,\n"))
+
+        log.delete(Set(log.entries.map(\.id)))
+        XCTAssertTrue(TicketLog(file: file).entries.isEmpty)
+    }
+}

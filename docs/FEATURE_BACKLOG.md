@@ -562,7 +562,7 @@ Score: 7.30
 
 ## FEATURE-012 (F11): Personal ticket & ROI log (on-device)
 
-Status: Research
+Status: Built for iOS 2026-12-06 (My Tickets tab with ticket scanning; branch ios-ticket-log). Not yet on the website.
 Priority: P1
 Category: Personalization
 Score: 6.88
