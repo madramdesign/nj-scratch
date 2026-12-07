@@ -222,3 +222,20 @@ final class PrizeReaderTests: XCTestCase {
         XCTAssertEqual(PrizeReader.suggestions(texts: [], tiers: tiers), PrizeReader.Suggestions())
     }
 }
+
+final class ResultReaderTests: XCTestCase {
+    func testReadsWinnerLoserAndFreeTicketScreens() {
+        XCTAssertEqual(ResultReader.read(texts: ["Congratulations!", "This ticket is a winner", "Prize amount: $50.00"]), .won(cents: 5_000))
+        XCTAssertEqual(ResultReader.read(texts: ["Sorry, this is not a winner."]), .notAWinner)
+        XCTAssertEqual(ResultReader.read(texts: ["Non-Winning Ticket"]), .notAWinner)
+        XCTAssertEqual(ResultReader.read(texts: ["Winner!", "FREE $10 TICKET"]), .won(cents: 1_000)) // amount wins over the free-ticket wording
+        XCTAssertEqual(ResultReader.read(texts: ["Winner", "Free ticket"]), .freeTicket)
+        XCTAssertEqual(ResultReader.read(texts: ["9:41", "Scan a ticket"]), .unknown)
+    }
+
+    func testPrefersRealPrizesOfTheGame() {
+        // A balance or a top-prize banner on the same screen shouldn't win over an actual prize amount.
+        let texts = ["You won $40!", "Top prize $500,000", "Account balance $12.75"]
+        XCTAssertEqual(ResultReader.read(texts: texts, prizeCents: [2_000, 4_000, 5_000]), .won(cents: 4_000))
+    }
+}

@@ -19,6 +19,11 @@ It reads the same JSON the website publishes on GitHub Pages (`<site>/api/*.json
   - NJ doesn't publish its barcode layout, so the match is a ranked guess. You can always pick the game from a list instead.
 - **Prize suggestions after a scan:** after scanning a scratched ticket, the sheet adds a **Read from your ticket** row. It lists the dollar amounts (and "FREE") read from the ticket that are real prizes in that game, most often seen first, so the usual case is one tap.
   - The app can't know which amount you actually won: game rules vary, and only NJ's validation can confirm a win. So these are suggestions, never filled in automatically.
+- **Check if it won:** this section of the prize sheet has two buttons.
+  - **Check with the official NJ Lottery app** opens its App Store page, which shows "Open" if the app is installed.
+  - **Read result from screenshot** reads a screenshot you took of the official app's result and pre-fills the prize: an amount, "not a winner", or a free ticket. You confirm and save.
+  - iOS doesn't let one app read another app's screen, and NJ's validation system isn't public, so the screenshot is the bridge. It's read on the device and not kept.
+  - The official app's exact wording isn't known yet, so this looks for common phrases and amounts. Real screenshots would let it be tuned.
 - **Recording the prize:** a sheet asks "What did it win?" with buttons for that game's actual prize amounts, taken from the official prize table, plus **No win**, **Free ticket** and **Other amount**.
 - **Totals:** net, spent and won for this month, this year or all time. The summary also shows what those tickets were *expected* to return at the time (est.), an optional monthly spending limit with a gentle reminder, and CSV export.
 - **Privacy:** everything stays on the device (`Application Support/ticket-log.json`, with file protection). Camera images and photos are read on the device and never saved or sent, so App Privacy stays "Data Not Collected".

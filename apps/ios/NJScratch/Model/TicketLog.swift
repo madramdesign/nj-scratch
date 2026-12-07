@@ -226,3 +226,32 @@ enum PrizeReader {
         return Suggestions(cash: cash, freeTicket: free)
     }
 }
+
+/// Reads a winner-check result from a screenshot the person took (for example of the official NJ Lottery app).
+/// The wording of other apps isn't known in advance, so this looks for common phrases and dollar amounts,
+/// and the person always confirms before saving.
+enum ResultReader {
+    enum Outcome: Equatable {
+        case notAWinner
+        case won(cents: Double)
+        case freeTicket
+        case unknown
+    }
+
+    static let losingPhrases = ["not a winner", "non-winning", "non winning", "no win", "not winning", "did not win", "no prize", "sorry"]
+    static let winningPhrases = ["winner", "you won", "you win", "congratulations", "prize", "winning ticket"]
+
+    static func read(texts: [String], prizeCents: [Double] = []) -> Outcome {
+        let joined = texts.joined(separator: " \n ").lowercased()
+        if losingPhrases.contains(where: { joined.contains($0) }) { return .notAWinner }
+        let looksLikeWin = winningPhrases.contains { joined.contains($0) }
+        let amounts = texts.flatMap { PrizeReader.amounts(in: $0) }.filter { $0 > 0 }
+        // Prefer amounts that are real prizes in the game; then the most frequent, then the largest.
+        let candidates = prizeCents.isEmpty ? amounts : amounts.filter { prizeCents.contains($0) }
+        if let best = Dictionary(grouping: candidates, by: { $0 }).max(by: { ($0.value.count, $0.key) < ($1.value.count, $1.key) })?.key, looksLikeWin || !prizeCents.isEmpty {
+            return .won(cents: best)
+        }
+        if looksLikeWin && joined.contains("free") && joined.contains("ticket") { return .freeTicket }
+        return .unknown
+    }
+}

@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// "My Tickets": log scratched tickets (scan or pick the game, then tap the prize) and see spending vs winnings.
@@ -274,6 +275,7 @@ struct GamePickerView: View {
                 Text(Format.money(g.priceCents)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
             }
         }
+        .tint(.primary)
     }
 }
 
@@ -291,10 +293,47 @@ struct TicketEditor: View {
     @State private var customDollars = ""
     @State private var changingGame = false
     @State private var confirmDelete = false
+    @State private var resultPhoto: PhotosPickerItem?
+    @State private var readingResult = false
+    @State private var resultMessage: String?
+    @Environment(\.openURL) private var openURL
+
+    /// The official NJ Lottery app's App Store page (shows "Open" if it's installed).
+    static let officialAppURL = URL(string: "https://apps.apple.com/us/app/new-jersey-lottery/id493036278")!
 
     static func newEntry(for g: Game) -> TicketEntry {
         TicketEntry(date: Date(), gameId: g.gameId, gameNumber: g.gameNumber, gameName: g.name, priceCents: g.priceCents,
                     quantity: 1, winningsCents: 0, freeTickets: 0, evCentsAtPurchase: g.currentEvCents)
+    }
+
+    /// Reads a result screenshot and pre-fills the prize; the person checks it and taps Save.
+    private func readResult(_ item: PhotosPickerItem) async {
+        readingResult = true
+        defer { readingResult = false; resultPhoto = nil }
+        guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data)?.cgImage else {
+            resultMessage = "Couldn’t open that image."
+            return
+        }
+        let texts = await TicketImageReader.read(image).texts
+        switch ResultReader.read(texts: texts, prizeCents: cashPrizes) {
+        case .notAWinner:
+            entry.winningsCents = 0
+            entry.freeTickets = 0
+            customDollars = ""
+            resultMessage = "Read “not a winner”. Set to No win. Check it and tap Save."
+        case .won(let cents):
+            entry.winningsCents = Int(cents)
+            entry.freeTickets = 0
+            customDollars = ""
+            resultMessage = "Read a \(Format.money(cents)) prize. Check it and tap Save."
+        case .freeTicket:
+            entry.winningsCents = 0
+            entry.freeTickets = 1
+            customDollars = ""
+            resultMessage = "Read a free-ticket prize. Check it and tap Save."
+        case .unknown:
+            resultMessage = "Couldn’t find a result in that screenshot. Pick the prize below."
+        }
     }
 
     /// Distinct prize amounts, smallest first; free tickets shown separately.
@@ -319,6 +358,29 @@ struct TicketEditor: View {
                 }
                 Stepper("Tickets: \(entry.quantity)", value: $entry.quantity, in: 1...100)
                 DatePicker("Date", selection: $entry.date, displayedComponents: [.date])
+            }
+
+            Section {
+                Button {
+                    openURL(Self.officialAppURL)
+                } label: {
+                    Label("Check with the official NJ Lottery app", systemImage: "checkmark.shield")
+                }
+                PhotosPicker(selection: $resultPhoto, matching: .images) {
+                    Label(readingResult ? "Reading screenshot…" : "Read result from screenshot", systemImage: "text.viewfinder")
+                }
+                .disabled(readingResult)
+                if let resultMessage {
+                    Text(resultMessage).font(.footnote).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Check if it won")
+            } footer: {
+                Text("Scan the ticket in the official app, take a screenshot of the result, then tap ◀ NJ Scratch at the top left to come back and read it here. The screenshot is read on this device and not kept.")
+            }
+            .onChange(of: resultPhoto) { _, item in
+                guard let item else { return }
+                Task { await readResult(item) }
             }
 
             if !scannedTexts.isEmpty, !tiers.isEmpty {
