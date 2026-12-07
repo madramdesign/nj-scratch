@@ -28,6 +28,7 @@ struct NJScratchApp: App {
     @State private var watchlist = Watchlist()
     @State private var notifier = Notifier.shared
     @State private var router = Router.shared
+    @State private var ticketLog = TicketLog()
     @AppStorage("acknowledgedNotice.v1") private var acknowledged = false
 
     var body: some Scene {
@@ -37,6 +38,7 @@ struct NJScratchApp: App {
                 .environment(watchlist)
                 .environment(notifier)
                 .environment(router)
+                .environment(ticketLog)
                 .fullScreenCover(isPresented: .constant(!acknowledged)) {
                     NoticeView { acknowledged = true }
                 }
@@ -72,9 +74,9 @@ struct RootView: View {
             NavigationStack { WatchlistView() }
                 .tabItem { Label("Watchlist", systemImage: "star") }
                 .tag(Router.Tab.watchlist)
-            NavigationStack { AboutView() }
-                .tabItem { Label("About", systemImage: "info.circle") }
-                .tag(Router.Tab.about)
+            NavigationStack { MyTicketsView() }
+                .tabItem { Label("My Tickets", systemImage: "ticket") }
+                .tag(Router.Tab.tickets)
         }
     }
 }

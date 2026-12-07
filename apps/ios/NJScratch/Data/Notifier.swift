@@ -133,7 +133,7 @@ final class Notifier {
 @Observable
 final class Router {
     static let shared = Router()
-    enum Tab: Hashable { case rankings, calendar, changes, watchlist, about }
+    enum Tab: Hashable { case rankings, calendar, changes, watchlist, tickets }
     var tab: Tab = .rankings
     var rankingsPath: [String] = []
 

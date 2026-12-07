@@ -37,6 +37,7 @@ struct RankingsView: View {
     @State private var sort: RankingSort = .score
     @State private var search = ""
     @State private var hideNoTopPrize = false
+    @State private var showingAbout = false
 
     private var prices: [Int] { Array(Set(store.games.map(\.priceCents))).sorted() }
 
@@ -90,7 +91,15 @@ struct RankingsView: View {
         .navigationDestination(for: String.self) { GameDetailView(gameId: $0) }
         .searchable(text: $search, prompt: "Game name or number")
         .refreshable { await store.refresh() }
+        .sheet(isPresented: $showingAbout) {
+            NavigationStack {
+                AboutView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingAbout = false } } }
+            }
+        }
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { showingAbout = true } label: { Label("About", systemImage: "info.circle") }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Sort by", selection: $sort) {
